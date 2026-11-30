@@ -28,7 +28,7 @@ teams presence clear
 teams presence clear-preferred
 ```
 
-Other Graph commands keep the account Available while they run; it fades to Away within ten minutes of the last one and goes Offline within the hour. Add `--appear-offline` or set `TEAMS_CLI_APPEAR_OFFLINE=true` to send no presence update; `teams presence clear` ends one already sent.
+For an account used only through the CLI, `--hold-presence` (or `TEAMS_CLI_HOLD_PRESENCE=true`, or `hold_presence = true` in its profile) keeps it Available while Graph commands run; it fades to Away within ten minutes of the last one and goes Offline within the hour. It is off by default. Do not turn it on for a person's own account: it would show them as Available while you work in their absence. `teams presence clear` ends a session already sent.
 
 - `set` needs a valid pair: `--availability` and `--activity` (for example `Available` + `Available`, `Busy` + `InACall`). Expiration is `PT5M` to `PT4H`.
 - `set-preferred` overrides every session until it expires. Always set an expiration and tell the user to `clear-preferred` afterwards.

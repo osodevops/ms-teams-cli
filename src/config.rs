@@ -161,6 +161,10 @@ pub struct ProfileConfig {
     pub auth_flow: Option<String>,
     pub scopes: Option<String>,
     pub redirect_uri: Option<String>,
+    /// Keep the signed-in user shown as Available in Teams while this profile runs Graph
+    /// commands (`src/cli/hold_presence.rs`). Off unless set: `--hold-presence[=BOOL]` and
+    /// `TEAMS_CLI_HOLD_PRESENCE` override it either way.
+    pub hold_presence: Option<bool>,
 }
 
 fn default_format() -> String {
@@ -372,6 +376,15 @@ pub fn resolve_redirect_uri(cli_flag: Option<&str>, profile: &str, config: &Conf
         .get(profile)
         .and_then(|p| p.redirect_uri.clone())
         .unwrap_or_else(|| DEFAULT_REDIRECT_URI.to_string())
+}
+
+/// Whether commands hold the signed-in user's presence Available: `--hold-presence[=BOOL]` or
+/// `TEAMS_CLI_HOLD_PRESENCE` (clap merges the two, so `cli` is either), then the profile's
+/// `hold_presence`, else off. Publishing presence is a visible claim about the person behind the
+/// account, so nothing turns it on without being asked.
+pub fn resolve_hold_presence(cli: Option<bool>, profile: &str, config: &ConfigFile) -> bool {
+    cli.or_else(|| config.profiles.get(profile).and_then(|p| p.hold_presence))
+        .unwrap_or(false)
 }
 
 /// Where login found the ID it signs in with, for the notice it prints. The
@@ -775,6 +788,36 @@ scopes = "User.Read People.Read offline_access"
     }
 
     #[test]
+    fn hold_presence_is_off_unless_asked_for() {
+        let mut config = ConfigFile::default();
+        assert!(!resolve_hold_presence(None, "default", &config));
+
+        config.profiles.insert(
+            "bot".into(),
+            ProfileConfig {
+                hold_presence: Some(true),
+                ..Default::default()
+            },
+        );
+        // The profile's setting applies to that profile only.
+        assert!(resolve_hold_presence(None, "bot", &config));
+        assert!(!resolve_hold_presence(None, "default", &config));
+        // The flag or environment variable wins either way.
+        assert!(!resolve_hold_presence(Some(false), "bot", &config));
+        assert!(resolve_hold_presence(Some(true), "default", &config));
+    }
+
+    #[test]
+    fn hold_presence_reads_from_a_profile_in_toml() {
+        let config: ConfigFile = toml::from_str(
+            "[profiles.bot]\nhold_presence = true\n\n[profiles.me]\nclient_id = \"x\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.profiles["bot"].hold_presence, Some(true));
+        assert_eq!(config.profiles["me"].hold_presence, None);
+    }
+
+    #[test]
     fn resolve_client_id_priority() {
         let mut config = ConfigFile::default();
         config.profiles.insert(
@@ -786,6 +829,7 @@ scopes = "User.Read People.Read offline_access"
                 auth_flow: None,
                 scopes: None,
                 redirect_uri: None,
+                hold_presence: None,
             },
         );
 
@@ -950,6 +994,7 @@ scopes = "User.Read People.Read offline_access"
                 auth_flow: Some("device-code".into()),
                 scopes: None,
                 redirect_uri: None,
+                hold_presence: None,
             },
         );
 

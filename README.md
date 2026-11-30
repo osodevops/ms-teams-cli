@@ -574,22 +574,31 @@ teams presence clear-preferred
 teams presence status --message "In deep focus" [--expiry <datetime>]
 ```
 
-Every Graph command except `auth`, `config`, `completions`, `listen` and
-`presence` also keeps the signed-in user shown as Available. Before the command
-runs, the CLI sets its own presence session to `Available`/`Available`, expiring
-after one hour, in parallel with the command. It refreshes the session at most
-once every four minutes per profile. Graph fades an Available session that is
-not refreshed to AvailableInactive after five minutes and to Away five minutes
-later, so the account shows green while commands keep coming, Away within ten
-minutes of the last one, and Offline an hour after the last refresh. The write
-is best-effort: it makes one attempt with a timeout of at most ten seconds, a
-failure prints a warning, and the command still succeeds or fails on its own. A
-command that fails as a usage error (exit code 2) does not wait for the write;
-one already sent is not recalled. A session from `presence set` is left
-alone until it expires, and a preferred presence such as "Appear offline" still
-outranks it. Pass `--appear-offline`, or set `TEAMS_CLI_APPEAR_OFFLINE=true`, to
-skip it; that does not end a session an earlier command opened, which
-`presence clear` does. A token whose claims mark it app-only skips it.
+An account used only through the CLI, such as a bot's, shows Offline in Teams,
+because no Teams client holds a presence session for it. To show it as
+Available while it works, turn on `--hold-presence`, `TEAMS_CLI_HOLD_PRESENCE=true`,
+or `hold_presence = true` in its profile (flag, then variable, then profile;
+`--hold-presence=false` turns it off for one command). It is off by default:
+Graph ranks an Available session above an idle client's Away, so holding
+presence on a person's own account would keep them shown as Available while a
+script or agent polls in their absence.
+
+When it is on, every Graph command except `auth`, `config`, `completions`,
+`listen` and `presence` first sets the CLI's own presence session to
+`Available`/`Available`, expiring after one hour, in parallel with the command.
+It refreshes the session at most once every four minutes per profile. Graph
+fades an Available session that is not refreshed to AvailableInactive after five
+minutes and to Away five minutes later, so the account shows green while
+commands keep coming, Away within ten minutes of the last one, and Offline an
+hour after the last refresh. The write is best-effort: it makes one attempt with
+a timeout of at most ten seconds, a failure prints a warning, and the command
+still succeeds or fails on its own. A command that fails as a usage error (exit
+code 2) does not wait for the write; one already sent is not recalled. A session
+from `presence set` is left alone until it expires, and a preferred presence
+such as "Appear offline" still outranks it. Turning it off does not end a
+session an earlier command opened; `presence clear` does. A token whose claims
+mark it app-only skips it. It needs the `Presence.ReadWrite` scope, which is in
+the default login scopes.
 
 Graph keys a presence session to the application that opened it. `set` and
 `clear` send that application's ID as the session ID — a configured
@@ -824,6 +833,9 @@ auth_app = "byo"
 client_id = "yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy"
 tenant_id = "yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy"
 auth_flow = "device-code"
+
+[profiles.bot]
+hold_presence = true   # show this CLI-only account as Available while it runs commands
 ```
 
 ## Environment Variables
@@ -837,7 +849,7 @@ auth_flow = "device-code"
 | `TEAMS_CLI_PROFILE` | Named credential profile (overridden by `--profile`; an explicit value beats the config's `default.profile`) |
 | `TEAMS_CLI_SCOPES` | Delegated OAuth scopes for login (same precedence as `--scopes`; ignored by client credentials) |
 | `TEAMS_CLI_ACCESS_TOKEN` | Pre-obtained Microsoft Graph access token (skips login entirely; `--profile`/`TEAMS_CLI_PROFILE` do not affect which token is used) |
-| `TEAMS_CLI_APPEAR_OFFLINE` | `true`, `1`, `yes` or `on` does what `--appear-offline` does: commands do not keep the account's presence Available |
+| `TEAMS_CLI_HOLD_PRESENCE` | `true`/`1`/`yes`/`on` does what `--hold-presence` does: Graph commands keep the account's presence Available; `false`/`0`/`no`/`off` overrides a profile's `hold_presence = true` |
 | `TEAMS_CLI_CLIENT_STATE` | Secret `teams listen` requires in each notification's `clientState` (same as `--client-state`) |
 | `HTTPS_PROXY` | Proxy for all HTTPS requests (`NO_PROXY` lists hosts to reach directly) |
 | `SSL_CERT_FILE` / `SSL_CERT_DIR` | PEM certificate bundle / directories of PEM files to trust on top of the operating system's certificate store (on Linux in place of the system bundle, as with OpenSSL); see [troubleshooting](docs/troubleshooting.md#network_error-behind-a-tls-inspecting-proxy) |

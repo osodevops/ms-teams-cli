@@ -72,15 +72,20 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub all_pages: bool,
 
-    /// Do not set the account's Teams presence. Without this flag each Graph command sets it to
-    /// Available, which Graph fades to Away within ten minutes of the last command
+    /// Keep the signed-in user shown as Available in Teams while Graph commands run, for an
+    /// account used only through this CLI. Off unless this flag, TEAMS_CLI_HOLD_PRESENCE or the
+    /// profile's hold_presence turns it on; --hold-presence=false turns it off for one command
     #[arg(
         long,
         global = true,
-        env = "TEAMS_CLI_APPEAR_OFFLINE",
+        env = "TEAMS_CLI_HOLD_PRESENCE",
+        value_name = "BOOL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
         value_parser = clap::builder::BoolishValueParser::new()
     )]
-    pub appear_offline: bool,
+    pub hold_presence: Option<bool>,
 
     #[command(subcommand)]
     pub command: Commands,
@@ -202,10 +207,12 @@ pub async fn run(cli: Cli, config: &ConfigFile) -> Result<()> {
         all_pages: cli.all_pages,
     };
 
-    let hold = if cli.appear_offline || !holds_presence(&cli.command) {
-        None
-    } else {
+    let hold = if holds_presence(&cli.command)
+        && crate::config::resolve_hold_presence(cli.hold_presence, &profile, config)
+    {
         hold_presence::prepare(&profile, &runtime_config).await
+    } else {
+        None
     };
     let hold = hold.map(|hold| tokio::spawn(hold.send()));
     let result = dispatch(cli, config, &runtime_config, &profile, format, &pagination).await;

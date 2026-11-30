@@ -20,7 +20,7 @@ teams [OPTIONS] <COMMAND>
 | `--retry <count>` | Override retry attempts. |
 | `--page-size <count>` | Page size for paginated list operations. |
 | `--all-pages` | Follow paginated Graph results until complete. |
-| `--appear-offline` | Do not keep the account's presence Available while the command runs (also `TEAMS_CLI_APPEAR_OFFLINE=true`). |
+| `--hold-presence[=BOOL]` | Keep the account's presence Available while Graph commands run, for an account used only through the CLI. Off unless this flag, `TEAMS_CLI_HOLD_PRESENCE` or the profile's `hold_presence` turns it on; `--hold-presence=false` turns it off. |
 
 ## Auth
 
@@ -232,7 +232,7 @@ teams presence clear
 teams presence clear-preferred
 ```
 
-Every Graph command outside `auth`, `config`, `completions`, `listen` and `presence` sets the CLI's presence session to Available, expiring after one hour, at most once every four minutes per profile. Graph fades it to Away within ten minutes of the last command. A failure only warns. `presence set` sessions are left alone until they expire. `--appear-offline` skips it.
+With `--hold-presence`, `TEAMS_CLI_HOLD_PRESENCE=true` or a profile's `hold_presence = true`, every Graph command outside `auth`, `config`, `completions`, `listen` and `presence` sets the CLI's presence session to Available, expiring after one hour, at most once every four minutes per profile. Graph fades it to Away within ten minutes of the last command. A failure only warns. `presence set` sessions are left alone until they expire. It is off by default, because an Available session outranks an idle Teams client's Away and would show a person as Available while a script polls through their account.
 
 ## Search
 

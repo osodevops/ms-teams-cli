@@ -59,16 +59,21 @@ Set page size for paginated list commands.
 .B --all-pages
 Follow Graph pagination and return all pages.
 .TP
-.B --appear-offline
-Do not keep the account's Teams presence Available. Without it, each Graph
-command other than
+.B --hold-presence[=BOOL]
+Keep the account's Teams presence Available, for an account used only through
+the CLI. Off unless this option,
+.B TEAMS_CLI_HOLD_PRESENCE
+or the profile's
+.B hold_presence
+turns it on;
+.B --hold-presence=false
+turns it off for one command. When on, each Graph command other than
 .B auth, config, completions, listen
 and
 .B presence
 sets the CLI's presence session to Available, expiring after one hour, at most
 once every four minutes per profile. Graph fades it to Away within ten minutes
-of the last command. Also set by
-.B TEAMS_CLI_APPEAR_OFFLINE=true.
+of the last command.
 .SH AUTHENTICATION
 .nf
 teams auth login [--client-credentials] [--device-code] [--client-id ID] [--client-secret SECRET] [--tenant-id ID] [--redirect-uri URI] [--scopes SCOPES]
@@ -545,13 +550,18 @@ Redirect URI for the browser login. Same precedence as
 Named credential profile. Overridden by
 .B --profile.
 .TP
-.B TEAMS_CLI_APPEAR_OFFLINE
+.B TEAMS_CLI_HOLD_PRESENCE
 Set to
 .B true, 1, yes
 or
 .B on
 to act as
-.B --appear-offline.
+.B --hold-presence;
+.B false, 0, no
+or
+.B off
+overrides a profile's
+.B hold_presence.
 .TP
 .B TEAMS_CLI_SCOPES
 Delegated OAuth scopes for login. Same precedence as

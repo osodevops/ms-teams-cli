@@ -1,9 +1,15 @@
-//! Keeps the signed-in user shown as Available while the CLI is in use.
+//! Keeps the signed-in user shown as Available while the CLI is in use, when asked to.
 //!
 //! Teams shows an account as Offline unless some client holds a presence session for it, so an
-//! account driven only through this CLI looks absent while it is plainly at work. Before a Graph
-//! command runs, the CLI sets this application's session to Available, expiring after [`HOLD`].
-//! The write is best-effort: a failure is logged and never fails the command it accompanies.
+//! account driven only through this CLI looks absent while it is plainly at work. With
+//! `--hold-presence`, `TEAMS_CLI_HOLD_PRESENCE` or the profile's `hold_presence`
+//! ([`crate::config::resolve_hold_presence`]), the CLI sets this application's session to
+//! Available before a Graph command runs, expiring after [`HOLD`]. The write is best-effort: a
+//! failure is logged and never fails the command it accompanies.
+//!
+//! It is off by default. Graph ranks an Available session above an idle client's Away, so a
+//! script or agent polling through a person's own account would otherwise keep that person shown
+//! as Available to colleagues while they are away.
 //!
 //! Graph fades an Available session that is not refreshed: to AvailableInactive after five
 //! minutes, and to Away five minutes later, until the session expires and the user shows Offline.
@@ -131,7 +137,8 @@ impl PendingHold {
         match tokio::time::timeout(WRITE_TIMEOUT, write).await {
             Ok(Ok(())) => tracing::debug!("Presence held Available for {HOLD}"),
             Ok(Err(e)) => tracing::warn!(
-                "Could not set presence to Available: {e}. Pass --appear-offline to stop trying."
+                "Could not set presence to Available: {e}. Pass --hold-presence=false, or unset \
+                 TEAMS_CLI_HOLD_PRESENCE or the profile's hold_presence, to stop trying."
             ),
             Err(_) => tracing::warn!(
                 "Setting presence to Available took over {}s; abandoned it",
