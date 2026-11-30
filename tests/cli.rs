@@ -2325,16 +2325,51 @@ fn auth_status_reports_an_unreadable_store_as_a_storage_error() {
 
 /// A proxy that inspects TLS, the way corporate networks run them: it answers `CONNECT`, then
 /// terminates TLS itself with a certificate for the requested host signed by its own root, which
-/// no public trust store contains. A request that gets through the handshake is answered with
-/// Graph's 401, so a CLI that trusts the root exits 3 and one that does not exits 7.
+/// no public trust store contains. From [`InspectingProxy::start`], a request that gets through
+/// the handshake is answered with Graph's 401, so a CLI that trusts the root exits 3 and one that
+/// does not exits 7. [`InspectingProxy::answering`] lets a test play Graph instead.
 struct InspectingProxy {
     url: String,
     root_pem: String,
-    requests: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    requests: std::sync::Arc<std::sync::Mutex<Vec<ProxiedRequest>>>,
+}
+
+/// A request that reached [`InspectingProxy`] inside TLS.
+#[derive(Clone, Debug)]
+struct ProxiedRequest {
+    /// The request line, such as `GET /v1.0/me HTTP/1.1`.
+    line: String,
+    body: String,
+}
+
+/// A whole HTTP/1.1 response for [`InspectingProxy::answering`]. Each proxied connection carries
+/// one request, so the response closes it.
+fn http_reply(status: &str, headers: &[(&str, &str)], body: &str) -> String {
+    let mut reply = format!("HTTP/1.1 {status}\r\n");
+    for (name, value) in headers {
+        reply.push_str(&format!("{name}: {value}\r\n"));
+    }
+    reply.push_str(&format!(
+        "Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    ));
+    reply
 }
 
 impl InspectingProxy {
     fn start() -> Self {
+        Self::answering(|_| {
+            http_reply(
+                "401 Unauthorized",
+                &[("Content-Type", "application/json")],
+                r#"{"error":{"code":"InvalidAuthenticationToken","message":"Access token validation failure."}}"#,
+            )
+        })
+    }
+
+    /// Answers each request that gets through TLS with `reply(request)`, an HTTP response such
+    /// as [`http_reply`] builds.
+    fn answering(reply: impl Fn(&ProxiedRequest) -> String + Send + 'static) -> Self {
         use std::io::Write;
         use std::sync::{Arc, Mutex};
 
@@ -2394,16 +2429,25 @@ impl InspectingProxy {
                 let Some(head) = read_http_head(&mut tls) else {
                     continue;
                 };
-                seen.lock()
-                    .unwrap()
-                    .push(head.lines().next().unwrap_or_default().to_string());
-                let body = r#"{"error":{"code":"InvalidAuthenticationToken","message":"Access token validation failure."}}"#;
-                let _ = write!(
-                    tls,
-                    "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n\
-                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
+                // Read the body too: closing with it unread can reset the connection before the
+                // client sees the response.
+                let length = head
+                    .lines()
+                    .filter_map(|line| line.split_once(':'))
+                    .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
+                    .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                let mut body = vec![0u8; length];
+                if tls.read_exact(&mut body).is_err() {
+                    continue;
+                }
+                let request = ProxiedRequest {
+                    line: head.lines().next().unwrap_or_default().to_string(),
+                    body: String::from_utf8_lossy(&body).into_owned(),
+                };
+                let response = reply(&request);
+                seen.lock().unwrap().push(request);
+                let _ = tls.write_all(response.as_bytes());
                 tls.conn.send_close_notify();
                 let _ = tls.flush();
             }
@@ -2418,11 +2462,29 @@ impl InspectingProxy {
 
     /// The request lines that reached the proxy inside TLS.
     fn requests(&self) -> Vec<String> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|request| request.line.clone())
+            .collect()
+    }
+
+    /// The requests that reached the proxy inside TLS, with their bodies.
+    fn proxied(&self) -> Vec<ProxiedRequest> {
         self.requests.lock().unwrap().clone()
     }
 
     /// `teams user me` sent through this proxy, with no trust configured beyond the machine's.
     fn user_me(&self) -> Command {
+        let mut cmd = self.teams();
+        cmd.args(["user", "me", "--retry", "0", "--output", "json"]);
+        cmd
+    }
+
+    /// `teams` with a token, sent through this proxy, with no trust configured beyond the
+    /// machine's.
+    fn teams(&self) -> Command {
         let mut cmd = teams();
         cmd.env("TEAMS_CLI_ACCESS_TOKEN", "not-a-real-token")
             .env("HTTPS_PROXY", &self.url)
@@ -2432,8 +2494,7 @@ impl InspectingProxy {
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("SSL_CERT_FILE")
-            .env_remove("SSL_CERT_DIR")
-            .args(["user", "me", "--retry", "0", "--output", "json"]);
+            .env_remove("SSL_CERT_DIR");
         cmd
     }
 }
@@ -2556,4 +2617,168 @@ fn a_linux_machine_without_a_ca_bundle_still_builds_a_client() {
         .assert()
         .code(7)
         .stdout(predicate::str::contains("NETWORK_ERROR"));
+}
+
+/// `--history` is checked by clap, so a value that is not `all`, `none` or an
+/// RFC 3339 timestamp is a usage error before any credentials are needed.
+#[test]
+fn chat_members_add_rejects_a_history_value_that_is_not_rfc3339() {
+    teams()
+        .args([
+            "chat",
+            "members",
+            "add",
+            "19:abc@thread.v2",
+            "--user-id",
+            "user-id",
+            "--history",
+            "2026-11-01",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("RFC 3339"));
+}
+
+/// The README forms of `--history` parse; they then stop at authentication.
+#[test]
+fn chat_members_add_documented_history_forms_parse() {
+    for value in ["all", "none", "2026-11-01T00:00:00Z"] {
+        teams()
+            .args([
+                "chat",
+                "members",
+                "add",
+                "19:abc@thread.v2",
+                "--user-id",
+                "user-id",
+                "--history",
+                value,
+                "--output",
+                "json",
+            ])
+            .assert()
+            .code(3);
+    }
+}
+
+/// Graph answers a chat member add with `201 Created`, a `Location` header and no body, as
+/// Microsoft documents it. The CLI used to report the empty body as a parse failure after the
+/// member had been added, which invites a repeat add. It now reads the member back from the
+/// location, through the binary and the real request path.
+#[test]
+fn chat_members_add_reads_the_member_back_after_an_empty_201() {
+    let proxy = InspectingProxy::answering(|request| {
+        if request.line.starts_with("POST ") {
+            http_reply(
+                "201 Created",
+                &[(
+                    "Location",
+                    "/chats/19:abc@thread.v2/members/MCMjMjQzMmI1N2I=",
+                )],
+                "",
+            )
+        } else {
+            http_reply(
+                "200 OK",
+                &[("Content-Type", "application/json")],
+                r#"{"id":"MCMjMjQzMmI1N2I=","displayName":"Alice","roles":[],"visibleHistoryStartDateTime":"0001-01-01T00:00:00Z"}"#,
+            )
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let bundle = dir.path().join("proxy-root.pem");
+    fs::write(&bundle, &proxy.root_pem).unwrap();
+
+    let output = proxy
+        .teams()
+        .env("SSL_CERT_FILE", &bundle)
+        .args([
+            "chat",
+            "members",
+            "add",
+            "19:abc@thread.v2",
+            "--user-id",
+            "user-id",
+            "--history",
+            "all",
+            "--retry",
+            "0",
+            "--output",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(envelope["data"]["id"], "MCMjMjQzMmI1N2I=");
+    assert_eq!(envelope["data"]["displayName"], "Alice");
+    assert_eq!(
+        envelope["data"]["visibleHistoryStartDateTime"],
+        "0001-01-01T00:00:00Z"
+    );
+
+    let proxied = proxy.proxied();
+    let lines: Vec<&str> = proxied.iter().map(|r| r.line.as_str()).collect();
+    assert_eq!(
+        lines,
+        [
+            "POST /v1.0/chats/19:abc@thread.v2/members HTTP/1.1",
+            "GET /v1.0/chats/19:abc@thread.v2/members/MCMjMjQzMmI1N2I= HTTP/1.1",
+        ]
+    );
+    let sent: serde_json::Value = serde_json::from_str(&proxied[0].body).unwrap();
+    assert_eq!(sent["visibleHistoryStartDateTime"], "0001-01-01T00:00:00Z");
+}
+
+/// When the read-back fails, the add has still happened: the command warns, prints the
+/// membership ID from `Location` and exits 0, so nobody re-runs it.
+#[test]
+fn chat_members_add_keeps_the_location_id_when_the_read_back_fails() {
+    let proxy = InspectingProxy::answering(|request| {
+        if request.line.starts_with("POST ") {
+            http_reply(
+                "201 Created",
+                &[("Location", "/chats/19:abc@thread.v2/members/member-id")],
+                "",
+            )
+        } else {
+            http_reply(
+                "403 Forbidden",
+                &[("Content-Type", "application/json")],
+                r#"{"error":{"code":"Forbidden","message":"Missing scope."}}"#,
+            )
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let bundle = dir.path().join("proxy-root.pem");
+    fs::write(&bundle, &proxy.root_pem).unwrap();
+
+    proxy
+        .teams()
+        .env("SSL_CERT_FILE", &bundle)
+        .args([
+            "chat",
+            "members",
+            "add",
+            "19:abc@thread.v2",
+            "--user-id",
+            "user-id",
+            "--retry",
+            "0",
+            "--output",
+            "json",
+        ])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(r#""id": "member-id""#))
+        .stderr(predicate::str::contains("reading it back failed"));
+    let proxied = proxy.proxied();
+    assert_eq!(proxied.len(), 2, "{proxied:?}");
+    let sent: serde_json::Value = serde_json::from_str(&proxied[0].body).unwrap();
+    assert!(sent.get("visibleHistoryStartDateTime").is_none(), "{sent}");
 }
