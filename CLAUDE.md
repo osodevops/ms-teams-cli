@@ -27,6 +27,7 @@ Single-crate Rust binary. Key modules:
   - `message.rs` — send, list, get, reply, update, delete, undelete, react, unreact, pin, unpin; attachments list/download/delete (delete requires --yes and skips remote items)
   - `chat.rs` — list, get, create, hide, unhide, members
   - `presence.rs` — get, set, set-preferred, clear, clear-preferred, status, get-batch
+  - `hold_presence.rs` — opt-in (`--hold-presence[=BOOL]` > `TEAMS_CLI_HOLD_PRESENCE` > profile `hold_presence`, default off): keeps the user Available during Graph commands (1h session, refreshed ≤ every 4 min per profile because Graph fades Available after 5, state under the config dir's `presence/`)
   - `search.rs` — messages, users, teams
   - `tag.rs` — list, get, create, delete, add-member, remove-member
   - `meeting.rs` — list, get, create, delete, join-url, attendance
@@ -99,6 +100,7 @@ CLI flags > env vars (TEAMS_CLI_CLIENT_ID, TEAMS_CLI_CLIENT_SECRET, TEAMS_CLI_TE
 - `TEAMS_CLI_CLIENT_SECRET` — Azure AD client secret
 - `TEAMS_CLI_TENANT_ID` — Azure AD tenant ID
 - `TEAMS_CLI_ACCESS_TOKEN` — Pre-obtained access token
+- `TEAMS_CLI_HOLD_PRESENCE` — boolish; `true` acts as `--hold-presence` (Graph commands hold presence Available, `src/cli/hold_presence.rs`), `false` overrides a profile's `hold_presence`
 - `TEAMS_CLI_CLIENT_STATE` — clientState `teams listen` requires on notifications
 - `TEAMS_CLI_TOKEN_STORE` — `keyring` (default) or `file` (0600 files under the config dir's `tokens/`)
 - `HTTPS_PROXY` / `NO_PROXY` — proxy for HTTPS requests
@@ -107,6 +109,6 @@ CLI flags > env vars (TEAMS_CLI_CLIENT_ID, TEAMS_CLI_CLIENT_SECRET, TEAMS_CLI_TE
 
 ## Config
 - Config file: `~/.config/teams-cli/config.toml` (Linux) or `~/Library/Application Support/teams-cli/config.toml` (macOS); debug builds use `teams-cli-dev` in place of `teams-cli` for both the config directory and the keyring service (`config::NAMESPACE`, override with `TEAMS_CLI_BUILD_NAMESPACE` at build time)
-- Profiles define client_id, tenant_id, auth_flow per account
+- Profiles define client_id, tenant_id, auth_flow per account, and `hold_presence` (opt-in presence hold)
 - Network section: timeout, max_retries, retry_backoff_base
 - Output section: format, color, page_size
