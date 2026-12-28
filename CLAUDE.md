@@ -31,6 +31,7 @@ Single-crate Rust binary. Key modules:
   - `search.rs` — messages, users, teams
   - `tag.rs` — list, get, create, delete, add-member, remove-member
   - `meeting.rs` — list, get, create, delete, join-url, attendance
+  - `calendar.rs` — list, get, free, busy (read-only; needs `Calendars.Read`, not a default scope); `calendar_slots.rs` holds the time parsing and the free/busy arithmetic
   - `notification.rs` — send, send-to-team, send-to-chat
   - `app.rs` — list, install, uninstall
   - `tab.rs` — list, create, delete
@@ -43,9 +44,9 @@ Single-crate Rust binary. Key modules:
   - `client.rs` — GraphClient with retry/backoff, rate-limit handling, pagination; `build_http_client` builds every reqwest client
   - `tls.rs` — roots merged into the OS certificate verifier (rustls-platform-verifier): `SSL_CERT_FILE`/`SSL_CERT_DIR`, Mozilla's roots on Linux
   - `endpoints.rs` — URL builders for all Graph API endpoints
-  - `teams.rs`, `channels.rs`, `messages.rs`, `chats.rs`, `presence.rs`, `search.rs`, `tags.rs`, `meetings.rs`, `notifications.rs`, `apps.rs`, `files.rs`, `subscriptions.rs`, `users.rs`
+  - `teams.rs`, `channels.rs`, `messages.rs`, `chats.rs`, `presence.rs`, `search.rs`, `tags.rs`, `meetings.rs`, `calendar.rs`, `notifications.rs`, `apps.rs`, `files.rs`, `subscriptions.rs`, `users.rs`
 - `src/models/` — Serde data models for Graph API resources
-  - `team.rs`, `channel.rs`, `message.rs`, `chat.rs`, `presence.rs`, `search.rs`, `tag.rs`, `meeting.rs`, `notification.rs`, `app.rs`, `file.rs`, `subscription.rs`, `member.rs`, `user.rs`, `common.rs`
+  - `team.rs`, `channel.rs`, `message.rs`, `chat.rs`, `presence.rs`, `search.rs`, `tag.rs`, `meeting.rs`, `calendar.rs`, `notification.rs`, `app.rs`, `file.rs`, `subscription.rs`, `member.rs`, `user.rs`, `common.rs`
 - `src/listen/` — Webhook listener HTTP server
   - `mod.rs` — hyper server with Ctrl+C graceful shutdown
   - `handler.rs` — validation token echo, NDJSON notification output, health check

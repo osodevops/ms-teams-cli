@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `teams calendar list`, `get`, `free` and `busy` read your default calendar. `list` prints every event in a range, with each occurrence of a recurring meeting; `get` prints one event with its attendees; `free` prints the gaps of at least `--duration` minutes; and `busy` prints the merged busy intervals. They need the delegated permission `Calendars.Read`, which is not in the default login scopes: a 403 without it exits 4 with a hint that names it. Times without an offset are read in the `--tz` zone, which defaults to the system's.
+
 ### Changed
 
 - `serde_json` moves to 1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. The CLI does not enable the `raw_value` feature or read maps with boolean keys, which those advisories need. `tokio` 1.55.0, `rustls` 0.23.49, `hyper` 1.13.1, `hyper-util` 0.1.22, `uuid` 1.30.0, `chrono` 0.4.46, `webbrowser` 1.2.8, `serde` 1.0.230, `sha2` 0.11.3, `thiserror` 2.0.24, `tracing` 0.1.45 and `tracing-subscriber` 0.3.24 are routine updates, and `pin-project-lite` 0.2.19 replaces a yanked release.

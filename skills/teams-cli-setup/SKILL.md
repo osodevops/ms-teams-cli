@@ -113,4 +113,4 @@ Full details: https://github.com/osodevops/ms-teams-cli/tree/main/docs (`trouble
 
 - `teams-cli-messaging`: read, send and reply in chats and channels.
 - `teams-cli-admin`: teams, channels, tags, apps and tabs.
-- `teams-cli-automation`: presence, meetings, notifications, webhooks.
+- `teams-cli-automation`: presence, meetings, calendar, notifications, webhooks.

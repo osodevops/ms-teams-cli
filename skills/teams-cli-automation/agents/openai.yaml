@@ -1,4 +1,4 @@
 interface:
   display_name: "Teams CLI Automation"
-  short_description: "Presence, meetings, notifications and Teams webhooks"
-  default_prompt: "Use $teams-cli-automation to set presence, manage meetings, send notifications or watch Teams for new messages."
+  short_description: "Presence, meetings, calendar, notifications and Teams webhooks"
+  default_prompt: "Use $teams-cli-automation to set presence, manage meetings, read the calendar and find free time, send notifications or watch Teams for new messages."

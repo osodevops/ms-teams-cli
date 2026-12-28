@@ -147,4 +147,4 @@ Include your own id (`teams user me`) in `--members`; the CLI does not add it. M
 
 - `teams-cli-setup`: install, sign in, exit codes, output contract.
 - `teams-cli-admin`: teams, channels, tags, apps and tabs.
-- `teams-cli-automation`: presence, meetings, notifications, webhooks.
+- `teams-cli-automation`: presence, meetings, calendar, notifications, webhooks.

@@ -3001,3 +3001,556 @@ fn a_command_holds_presence_through_set_presence_when_asked() {
         })
     );
 }
+
+#[test]
+fn calendar_help_lists_the_read_only_commands() {
+    teams()
+        .args(["calendar", "--help"])
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("list")
+                .and(predicate::str::contains("get"))
+                .and(predicate::str::contains("free"))
+                .and(predicate::str::contains("busy")),
+        );
+}
+
+/// The scope is not in the default login scopes, so `--help` has to say which one is needed.
+#[test]
+fn calendar_list_help_names_the_flags_and_the_scope() {
+    teams()
+        .args(["calendar", "list", "--help"])
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("--from <FROM>")
+                .and(predicate::str::contains("--to <TO>"))
+                .and(predicate::str::contains("--tz <IANA_NAME>"))
+                .and(predicate::str::contains("--response <RESPONSE>"))
+                .and(predicate::str::contains("--show-as <SHOW_AS>"))
+                .and(predicate::str::contains("--include-cancelled"))
+                .and(predicate::str::contains("workingElsewhere"))
+                .and(predicate::str::contains("Calendars.Read")),
+        );
+}
+
+#[test]
+fn help_json_includes_the_calendar_commands() {
+    let result = teams().arg("--help-json").assert().success();
+    let help: serde_json::Value = serde_json::from_slice(&result.get_output().stdout).unwrap();
+    let calendar = help["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|command| command["name"] == "calendar")
+        .unwrap();
+    let subcommands = calendar["subcommands"].as_array().unwrap();
+    let names: Vec<&str> = subcommands
+        .iter()
+        .map(|command| command["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["list", "get", "free", "busy"]);
+
+    let flags = |name: &str| -> Vec<String> {
+        subcommands
+            .iter()
+            .find(|command| command["name"] == name)
+            .unwrap()["flags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|flag| flag["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    for flag in [
+        "--from",
+        "--to",
+        "--tz",
+        "--response",
+        "--show-as",
+        "--include-cancelled",
+    ] {
+        assert!(flags("list").iter().any(|name| name == flag), "list {flag}");
+    }
+    for flag in ["--from", "--to", "--tz", "--duration", "--ignore-tentative"] {
+        assert!(flags("free").iter().any(|name| name == flag), "free {flag}");
+    }
+    assert!(flags("busy")
+        .iter()
+        .any(|name| name == "--ignore-tentative"));
+    assert!(flags("get").iter().any(|name| name == "--tz"));
+}
+
+/// Times and zone names are checked before a token is resolved, so a mistyped one is a usage
+/// error (exit code 2) and not an authentication failure (3). Piped stdout is JSON, so the
+/// message is in the error envelope there.
+#[test]
+fn calendar_rejects_bad_times_and_zones_before_it_needs_credentials() {
+    teams()
+        .args(["calendar", "list", "--tz", "GMT Standard Time"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("IANA time zone name"));
+
+    teams()
+        .args(["calendar", "get", "event-id", "--tz", "Mars/Olympus"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("IANA time zone name"));
+
+    teams()
+        .args(["calendar", "list", "--from", "tomorrow", "--tz", "UTC"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("ISO 8601"));
+
+    for command in ["list", "busy"] {
+        teams()
+            .args([
+                "calendar",
+                command,
+                "--from",
+                "2026-01-15T17:00:00Z",
+                "--to",
+                "2026-01-15T09:00:00Z",
+            ])
+            .assert()
+            .code(2)
+            .stdout(predicate::str::contains("--to").and(predicate::str::contains("after")));
+    }
+
+    // 01:30 does not exist in London on the night the clocks go forward.
+    teams()
+        .args([
+            "calendar",
+            "free",
+            "--from",
+            "2027-03-28T01:30",
+            "--tz",
+            "Europe/London",
+            "--duration",
+            "30",
+        ])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("clocks skip"));
+}
+
+#[test]
+fn calendar_usage_errors_keep_the_json_envelope() {
+    let result = teams()
+        .args(["calendar", "list", "--tz", "Nowhere", "--output", "json"])
+        .assert()
+        .code(2);
+    let envelope: serde_json::Value = serde_json::from_slice(&result.get_output().stdout).unwrap();
+    assert_eq!(envelope["success"], false);
+    assert_eq!(envelope["error"]["code"], "INVALID_INPUT");
+}
+
+#[test]
+fn calendar_list_rejects_unknown_filter_values() {
+    teams()
+        .args(["calendar", "list", "--response", "maybe"])
+        .assert()
+        .code(2)
+        .stderr(
+            predicate::str::contains("accepted")
+                .and(predicate::str::contains("tentative"))
+                .and(predicate::str::contains("organizer"))
+                .and(predicate::str::contains("declined")),
+        );
+
+    teams()
+        .args(["calendar", "list", "--show-as", "away"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("workingElsewhere").and(predicate::str::contains("oof")));
+}
+
+#[test]
+fn calendar_free_needs_a_positive_duration() {
+    teams()
+        .args(["calendar", "free", "--tz", "UTC"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--duration <MINUTES>"));
+
+    for duration in ["0", "-15", "half"] {
+        teams()
+            .args(["calendar", "free", "--duration", duration])
+            .assert()
+            .code(2);
+    }
+}
+
+/// The documented forms parse; they then stop at authentication (exit code 3).
+#[test]
+fn documented_calendar_commands_parse_before_authentication() {
+    let commands: [&[&str]; 8] = [
+        &["calendar", "list"],
+        &[
+            "calendar",
+            "list",
+            "--from",
+            "2026-01-15T09:00:00Z",
+            "--to",
+            "2026-01-15T17:30:00Z",
+            "--tz",
+            "Europe/London",
+        ],
+        &[
+            "calendar",
+            "list",
+            "--from",
+            "2026-01-15",
+            "--to",
+            "2026-01-17",
+            "--tz",
+            "Europe/London",
+            "--response",
+            "accepted",
+            "--response",
+            "organizer",
+            "--show-as",
+            "busy",
+            "--show-as",
+            "oof",
+            "--show-as",
+            "workingElsewhere",
+            "--include-cancelled",
+            "--all-pages",
+        ],
+        &["calendar", "get", "AAMkAGI2=", "--tz", "Europe/London"],
+        &[
+            "calendar",
+            "free",
+            "--from",
+            "2026-01-15T09:00",
+            "--to",
+            "2026-01-15T17:30",
+            "--tz",
+            "Europe/London",
+            "--duration",
+            "30",
+        ],
+        &[
+            "calendar",
+            "free",
+            "--duration",
+            "60",
+            "--ignore-tentative",
+            "--tz",
+            "UTC",
+        ],
+        &[
+            "calendar",
+            "busy",
+            "--from",
+            "2026-01-15T09:00:00+01:00",
+            "--to",
+            "2026-01-15T17:30:00+01:00",
+        ],
+        &["calendar", "busy", "--ignore-tentative", "--tz", "UTC"],
+    ];
+    for args in commands {
+        teams()
+            .args(args)
+            .args(["--output", "json"])
+            .assert()
+            .code(3);
+    }
+}
+
+/// Graph takes no such year, and a day more has to fit on either side.
+#[test]
+fn calendar_rejects_a_year_out_of_range_before_auth() {
+    for command in [
+        &["calendar", "list"][..],
+        &["calendar", "busy"],
+        &["calendar", "free", "--duration", "30"],
+    ] {
+        for from in ["9999-12-31", "0001-01-01T00:00:00Z"] {
+            teams()
+                .args(command)
+                .args(["--from", from, "--tz", "UTC", "--output", "json"])
+                .assert()
+                .code(2)
+                .stdout(predicate::str::contains("INVALID_INPUT"))
+                .stdout(predicate::str::contains("out of range"));
+        }
+    }
+}
+
+/// An empty ID, as from an unset shell variable, would read the whole events collection, and a
+/// dot segment another resource.
+#[test]
+fn calendar_get_rejects_an_id_that_names_no_event_before_auth() {
+    for id in ["", "  ", ".", ".."] {
+        teams()
+            .args(["calendar", "get", id, "--tz", "UTC", "--output", "json"])
+            .assert()
+            .code(2)
+            .stdout(predicate::str::contains("INVALID_INPUT"));
+    }
+}
+
+/// Runs `teams calendar ...` against a Graph that answers each request line with the status and
+/// body `reply` gives, and returns what it printed and the request lines Graph saw.
+fn calendar_against_graph(
+    reply: impl Fn(&str) -> (&'static str, serde_json::Value) + Send + 'static,
+    args: &[&str],
+) -> (std::process::Output, Vec<String>) {
+    calendar_against_graph_with_env(reply, args, &[])
+}
+
+fn calendar_against_graph_with_env(
+    reply: impl Fn(&str) -> (&'static str, serde_json::Value) + Send + 'static,
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> (std::process::Output, Vec<String>) {
+    let proxy = InspectingProxy::answering(move |request| {
+        let (status, body) = reply(&request.line);
+        http_reply(
+            status,
+            &[("Content-Type", "application/json")],
+            &body.to_string(),
+        )
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let bundle = dir.path().join("proxy-root.pem");
+    fs::write(&bundle, &proxy.root_pem).unwrap();
+    let output = proxy
+        .teams()
+        .env("SSL_CERT_FILE", &bundle)
+        .envs(env.iter().copied())
+        .arg("calendar")
+        .args(args)
+        .args(["--retry", "0"])
+        .output()
+        .unwrap();
+    let lines = proxy.proxied().into_iter().map(|r| r.line).collect();
+    (output, lines)
+}
+
+/// Leave on 22 December, a meeting at 23:00 UTC the evening before, and one a day later.
+fn leave_and_meetings() -> serde_json::Value {
+    let event = |id: &str, start: &str, end: &str, all_day: bool| {
+        serde_json::json!({
+            "id": id,
+            "subject": id,
+            "start": { "dateTime": format!("{start}.0000000"), "timeZone": "UTC" },
+            "end": { "dateTime": format!("{end}.0000000"), "timeZone": "UTC" },
+            "isAllDay": all_day,
+            "showAs": "busy",
+            "isOrganizer": true,
+        })
+    };
+    serde_json::json!({ "value": [
+        event("Early", "2026-12-21T23:00:00", "2026-12-21T23:30:00", false),
+        event("Leave", "2026-12-22T00:00:00", "2026-12-23T00:00:00", true),
+        event("Later", "2026-12-23T12:00:00", "2026-12-23T13:00:00", false),
+    ]})
+}
+
+/// Graph keeps all-day events on UTC days. On the evening of the 22nd in New York, already the
+/// 23rd in UTC, every command has to ask from the 22nd to be told of leave that day.
+#[test]
+fn calendar_commands_see_all_day_leave_after_midnight_utc() {
+    let range = [
+        "--from",
+        "2026-12-22T20:00",
+        "--to",
+        "2026-12-22T22:00",
+        "--tz",
+        "America/New_York",
+        "--output",
+        "json",
+    ];
+    for command in [&["list"][..], &["busy"], &["free", "--duration", "30"]] {
+        let args = [command, &range[..]].concat();
+        let (output, lines) = calendar_against_graph(|_| ("200 OK", leave_and_meetings()), &args);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert_eq!(lines.len(), 1);
+        assert!(
+            lines[0].contains("startDateTime=2026-12-22T23%3A59%3A59Z"),
+            "{lines:?}"
+        );
+        let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let data = envelope["data"].as_array().unwrap();
+        match command[0] {
+            "list" => {
+                assert_eq!(data.len(), 1, "{data:?}");
+                assert_eq!(data[0]["subject"], "Leave");
+                assert_eq!(data[0]["start"]["dateTime"], "2026-12-22T00:00:00.0000000");
+                assert_eq!(data[0]["start"]["timeZone"], "America/New_York");
+            }
+            "busy" => assert_eq!(data[0]["durationMinutes"], 120),
+            _ => assert!(data.is_empty(), "{data:?}"),
+        }
+    }
+}
+
+/// Graph sorts by UTC, where the 08:00 meeting in Tokyo comes before the all-day event.
+#[test]
+fn calendar_list_orders_and_prints_events_in_the_readers_zone() {
+    let args = |format| {
+        [
+            "list",
+            "--from",
+            "2026-12-22",
+            "--tz",
+            "Asia/Tokyo",
+            "--output",
+            format,
+        ]
+    };
+    let (output, _) = calendar_against_graph(|_| ("200 OK", leave_and_meetings()), &args("human"));
+    let table = String::from_utf8(output.stdout).unwrap();
+    let leave = table.find("Leave").expect(&table);
+    let early = table.find("2026-12-22 08:00 +09:00").expect(&table);
+    assert!(leave < early, "{table}");
+    assert!(!table.contains("Later"), "{table}");
+
+    let (output, _) = calendar_against_graph(|_| ("200 OK", leave_and_meetings()), &args("json"));
+    let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(envelope["data"][0]["subject"], "Leave");
+    assert_eq!(
+        envelope["data"][1]["start"],
+        serde_json::json!({ "dateTime": "2026-12-22T08:00:00.0000000", "timeZone": "Asia/Tokyo" })
+    );
+}
+
+/// A login would not help while `TEAMS_CLI_ACCESS_TOKEN` is set: that token is used first.
+#[test]
+fn calendar_403_with_a_token_from_the_environment_says_to_replace_it() {
+    let body = serde_json::json!({ "error": { "code": "ErrorAccessDenied", "message": "No." } });
+    let args = ["list", "--tz", "UTC", "--output", "json"];
+    let (output, _) = calendar_against_graph(move |_| ("403 Forbidden", body.clone()), &args);
+    assert_eq!(output.status.code(), Some(4));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("TEAMS_CLI_ACCESS_TOKEN is used ahead"),
+        "{text}"
+    );
+    // Its scopes are not the saved login's, so a command built from them could drop some.
+    assert!(!text.contains("auth login --scopes"), "{text}");
+}
+
+/// Graph refuses `/me` to an app-only token with a general error, so the CLI says why first.
+#[test]
+fn calendar_rejects_app_only_auth_before_graph() {
+    let payload = serde_json::json!({ "roles": ["Calendars.Read"] });
+    let token = format!(
+        "header.{}.signature",
+        URL_SAFE_NO_PAD.encode(payload.to_string())
+    );
+    let env = [("TEAMS_CLI_ACCESS_TOKEN", token.as_str())];
+    let args = ["list", "--tz", "UTC", "--output", "json"];
+    let (output, requests) =
+        calendar_against_graph_with_env(|_| ("200 OK", leave_and_meetings()), &args, &env);
+    assert_eq!(output.status.code(), Some(4));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("requires delegated Microsoft Graph auth"),
+        "{text}"
+    );
+    // A login changes nothing while the variable is set, and the default one lacks the scope.
+    assert!(text.contains("unset TEAMS_CLI_ACCESS_TOKEN"), "{text}");
+    assert!(text.contains("Calendars.Read"), "{text}");
+    assert!(requests.is_empty(), "{requests:?}");
+}
+
+/// Graph's first page holds only the 08:00 meeting; the all-day event that starts the reader's day
+/// comes on the second. A small `--page-size` must not hide it.
+#[test]
+fn calendar_list_reads_past_the_first_page_without_all_pages() {
+    let reply = |line: &str| {
+        let events = leave_and_meetings()["value"].clone();
+        let body = if line.contains("skip=1") {
+            serde_json::json!({ "value": [events[1]] })
+        } else {
+            serde_json::json!({
+                "value": [events[0]],
+                "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendarView?$skip=1",
+            })
+        };
+        ("200 OK", body)
+    };
+    let args = [
+        "list",
+        "--from",
+        "2026-12-22",
+        "--tz",
+        "Asia/Tokyo",
+        "--page-size",
+        "1",
+        "--output",
+        "json",
+    ];
+    let (output, lines) = calendar_against_graph(reply, &args);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let subjects: Vec<_> = envelope["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["subject"].as_str().unwrap())
+        .collect();
+    assert_eq!(subjects, ["Leave", "Early"]);
+    assert_eq!(envelope["metadata"]["has_more"], false);
+}
+
+#[test]
+fn calendar_get_and_plain_list_give_times_in_the_readers_zone() {
+    let early = |_: &str| ("200 OK", leave_and_meetings()["value"][0].clone());
+    let args = ["get", "Early", "--tz", "Asia/Tokyo", "--output", "json"];
+    let (output, _) = calendar_against_graph(early, &args);
+    let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        envelope["data"]["start"],
+        serde_json::json!({ "dateTime": "2026-12-22T08:00:00.0000000", "timeZone": "Asia/Tokyo" })
+    );
+
+    let args = [
+        "list",
+        "--from",
+        "2026-12-22",
+        "--tz",
+        "Asia/Tokyo",
+        "--output",
+        "plain",
+    ];
+    let (output, _) = calendar_against_graph(|_| ("200 OK", leave_and_meetings()), &args);
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("2026-12-22T08:00:00.0000000"), "{text}");
+    assert!(!text.contains("2026-12-21T23:00"), "{text}");
+}
+
+/// A POSIX rule gives an offset but no name to print, and UTC may not be what the user meant.
+#[cfg(unix)]
+#[test]
+fn calendar_falls_back_to_utc_with_a_warning_when_the_system_zone_has_no_name() {
+    let run = |tz: &'static [&'static str]| {
+        let args = [&["list", "--from", "2026-07-01", "--output", "json"], tz].concat();
+        let reply = |_: &str| ("200 OK", serde_json::json!({ "value": [] }));
+        let env = [("TZ", "GMT0BST,M3.5.0/1,M10.5.0")];
+        let (output, lines) = calendar_against_graph_with_env(reply, &args, &env);
+        // The warning must not reach stdout, which is JSON.
+        let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(envelope["success"], true);
+        (String::from_utf8(output.stderr).unwrap(), lines)
+    };
+    let (stderr, lines) = run(&[]);
+    assert!(stderr.contains("times are in UTC"), "{stderr}");
+    assert!(
+        lines[0].contains("startDateTime=2026-07-01T00%3A00%3A00Z"),
+        "{lines:?}"
+    );
+    let (stderr, lines) = run(&["--tz", "Europe/London"]);
+    assert!(!stderr.contains("times are in UTC"), "{stderr}");
+    assert!(
+        lines[0].contains("startDateTime=2026-06-30T23%3A00%3A00Z"),
+        "{lines:?}"
+    );
+}

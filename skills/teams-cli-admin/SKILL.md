@@ -96,4 +96,4 @@ None of the admin commands above has a `--yes` flag (only `message delete` and `
 
 - `teams-cli-setup`: install, sign in, exit codes, output contract.
 - `teams-cli-messaging`: read, send and reply in chats and channels.
-- `teams-cli-automation`: presence, meetings, notifications, webhooks.
+- `teams-cli-automation`: presence, meetings, calendar, notifications, webhooks.
