@@ -239,6 +239,25 @@ pub fn tag_member(team_id: &str, tag_id: &str, member_id: &str) -> String {
     format!("{GRAPH_V1}/teams/{team_id}/tags/{tag_id}/members/{member_id}")
 }
 
+// --- Calendar ---
+/// Events in a time range, with each occurrence of a recurring series expanded.
+pub fn my_calendar_view() -> String {
+    my_calendar_view_at(GRAPH_V1)
+}
+
+pub fn my_calendar_view_at(base: &str) -> String {
+    format!("{base}/me/calendarView")
+}
+
+pub fn my_event(event_id: &str) -> String {
+    my_event_at(GRAPH_V1, event_id)
+}
+
+/// Event IDs are base64 and may hold `/` and `+`, so the ID is encoded as one path segment.
+pub fn my_event_at(base: &str, event_id: &str) -> String {
+    format!("{base}/me/events/{}", urlencoding::encode(event_id))
+}
+
 // --- Meetings ---
 pub fn my_online_meetings() -> String {
     format!("{GRAPH_V1}/me/onlineMeetings")

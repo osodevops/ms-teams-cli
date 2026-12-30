@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod calendar;
 pub mod channels;
 pub mod chats;
 pub mod client;

@@ -131,6 +131,7 @@ The CLI currently covers:
 - `search`: messages, users, teams.
 - `tag`: list/get/create/update/delete/member operations.
 - `meeting`: list/get/create/update/delete/join URL/attendance.
+- `calendar`: read-only list/free/busy over `/me/calendarView` and get over `/me/events/{id}` (needs `Calendars.Read`, not a default scope).
 - `notify`: Teams activity notifications.
 - `app` and `tab`: installed apps and channel tabs.
 - `file`: channel file list/get/upload/download/delete/share.

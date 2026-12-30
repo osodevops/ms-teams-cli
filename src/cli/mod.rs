@@ -1,5 +1,7 @@
 pub mod app;
 pub mod auth;
+pub mod calendar;
+pub mod calendar_slots;
 pub mod channel;
 pub mod chat;
 pub mod config_cmd;
@@ -153,6 +155,11 @@ pub enum Commands {
         #[command(subcommand)]
         command: meeting::MeetingCommand,
     },
+    /// Calendar events and free time (read-only)
+    Calendar {
+        #[command(subcommand)]
+        command: calendar::CalendarCommand,
+    },
     /// Send activity notifications
     Notify {
         #[command(subcommand)]
@@ -283,6 +290,9 @@ async fn dispatch(
         }
         Commands::Meeting { command } => {
             meeting::run(command, runtime_config, profile, format, pagination).await
+        }
+        Commands::Calendar { command } => {
+            calendar::run(command, runtime_config, profile, format).await
         }
         Commands::Notify { command } => {
             notification::run(command, runtime_config, profile, format).await

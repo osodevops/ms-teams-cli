@@ -433,6 +433,51 @@ teams meeting delete MEETING_ID
 teams meeting join-url MEETING_ID
 teams meeting attendance MEETING_ID [--report-id REPORT_ID]
 .fi
+.SH CALENDAR COMMANDS
+.nf
+teams calendar list [--from ISO8601] [--to ISO8601] [--tz IANA_NAME] [--response accepted|tentative|organizer|declined|none]... [--show-as busy|tentative|free|oof|workingElsewhere]... [--include-cancelled]
+teams calendar get EVENT_ID [--tz IANA_NAME]
+teams calendar free [--from ISO8601] [--to ISO8601] [--tz IANA_NAME] --duration MINUTES [--ignore-tentative]
+teams calendar busy [--from ISO8601] [--to ISO8601] [--tz IANA_NAME] [--ignore-tentative]
+.fi
+.PP
+Read-only. The calendar commands need the delegated permission
+.BR Calendars.Read ,
+which is not in the default login scopes; add it with
+.B teams auth login \-\-scopes
+(see
+.BR teams-auth (7)).
+If Graph refuses the read (403), the command exits 4; when the token lacks the scope, a hint names it and says how to get it.
+.PP
+.B calendar list
+reads the events of the default calendar in a time range, with each occurrence of a recurring
+meeting, ordered by start. The range defaults to now until the end of today.
+.B \-\-from
+and
+.B \-\-to
+with an offset or Z are exact; without one (2026-03-16T09:00, 2026-03-16) they are read in the
+.B \-\-tz
+zone, an IANA name that defaults to the system time zone, or to UTC with a warning if that has no name. Event times are returned in that zone.
+.B \-\-response
+and
+.B \-\-show\-as
+are repeatable. Every event in the range is printed, whatever
+.B \-\-page\-size
+is. Cancelled events are left out unless
+.B \-\-include\-cancelled
+is given.
+.PP
+.B calendar free
+lists the gaps of at least
+.B \-\-duration
+minutes, and
+.B calendar busy
+the merged busy intervals with the events behind each, with the UTC offset of the
+.B \-\-tz
+zone. An event blocks when you organize it or have accepted or tentatively accepted it, and it is
+not cancelled and not shown as free or working elsewhere;
+.B \-\-ignore\-tentative
+lets tentative ones not block. Both read every event in the range and apply no working hours.
 .SH NOTIFICATION COMMANDS
 .nf
 teams notify send (--user USER_ID | --users USER_ID,USER_ID) --topic TEXT --activity-type TYPE --preview TEXT

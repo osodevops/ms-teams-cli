@@ -1,5 +1,6 @@
 pub mod app;
 pub mod attachment_inventory;
+pub mod calendar;
 pub mod channel;
 pub mod chat;
 pub mod common;
