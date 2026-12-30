@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `serde_json` moves to 1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. The CLI does not enable the `raw_value` feature or read maps with boolean keys, which those advisories need. `tokio` 1.55.0, `rustls` 0.23.49, `hyper` 1.13.1, `hyper-util` 0.1.22, `uuid` 1.30.0, `chrono` 0.4.46, `webbrowser` 1.2.8, `serde` 1.0.230, `sha2` 0.11.3, `thiserror` 2.0.24, `tracing` 0.1.45 and `tracing-subscriber` 0.3.24 are routine updates, and `pin-project-lite` 0.2.19 replaces a yanked release.
+
 ## v0.14.0 - 2026-11-30
 
 ### Added
