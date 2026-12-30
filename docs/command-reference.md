@@ -282,7 +282,7 @@ Read-only. All four need the delegated permission `Calendars.Read`, which is not
 
 `list` reads Graph's `/me/calendarView`, which expands recurring meetings into their occurrences, ordered by start. The range defaults to now until the end of today in the `--tz` zone, which defaults to the system time zone. A time without an offset is read in that zone. `--response` and `--show-as` are repeatable. Every event in the range is returned, whatever `--page-size` is. Cancelled events are left out unless `--include-cancelled` is given.
 
-`free` lists the gaps of at least `--duration` minutes and `busy` the merged busy intervals with their events. Events you organize, accepted or tentatively accepted block unless they are cancelled or shown as free; `--ignore-tentative` drops the tentative ones. Both read every page of the range and apply no working hours.
+`free` lists the gaps of at least `--duration` minutes and `busy` the merged busy intervals with their events. Events you organize, accepted or tentatively accepted block unless they are cancelled or shown as free or working elsewhere; `--ignore-tentative` drops the tentative ones. Both read every page of the range and apply no working hours.
 
 ## Notifications
 

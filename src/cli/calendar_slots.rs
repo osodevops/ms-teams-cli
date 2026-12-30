@@ -260,16 +260,20 @@ fn is_tentative(event: &Event) -> bool {
 }
 
 /// Whether an event takes up time: one the user organizes, accepted or tentatively accepted, that
-/// is not cancelled and not shown as free. `ignore_tentative` lets tentative ones go.
+/// is not cancelled and not shown as free or working elsewhere. `ignore_tentative` lets tentative
+/// ones go.
+///
+/// Working elsewhere says where the user is, not that they are taken: Graph's `getSchedule` merges
+/// it with free, and an all-day "working from home" would otherwise leave no free time that day.
 pub fn blocks(event: &Event, ignore_tentative: bool) -> bool {
     if event.cancelled() {
         return false;
     }
-    if event
-        .show_as
-        .as_deref()
-        .is_some_and(|show_as| show_as.eq_ignore_ascii_case("free"))
-    {
+    if event.show_as.as_deref().is_some_and(|show_as| {
+        ["free", "workingElsewhere"]
+            .iter()
+            .any(|open| show_as.eq_ignore_ascii_case(open))
+    }) {
         return false;
     }
     let response = event.response();
@@ -591,11 +595,12 @@ mod tests {
         assert!(blocks(&at("accepted", "busy"), false));
         assert!(blocks(&at("organizer", "busy"), false));
         assert!(blocks(&at("organizer", "oof"), false));
-        assert!(blocks(&at("accepted", "workingElsewhere"), false));
         assert!(blocks(&at("tentativelyAccepted", "tentative"), false));
 
         assert!(!blocks(&at("accepted", "free"), false));
         assert!(!blocks(&at("organizer", "free"), false));
+        assert!(!blocks(&at("accepted", "workingElsewhere"), false));
+        assert!(!blocks(&at("organizer", "workingElsewhere"), false));
         assert!(!blocks(&at("declined", "busy"), false));
         assert!(!blocks(&at("notResponded", "tentative"), false));
         assert!(!blocks(&at("none", "busy"), false));
@@ -689,6 +694,19 @@ mod tests {
     fn an_all_day_event_shown_as_free_does_not_block() {
         let events = [all_day("Birthday", "2026-12-22", "2026-12-23", "free")];
         assert_eq!(slots(&events, 30, false), pairs(&[("09:00", "17:00")]));
+    }
+
+    /// Someone who marks the day as worked from home still has only their meetings in the way.
+    #[test]
+    fn an_all_day_working_elsewhere_leaves_the_time_around_meetings() {
+        let events = [
+            all_day("WFH", "2026-12-22", "2026-12-23", "workingElsewhere"),
+            meeting("standup", "2026-12-22T10:00:00", "2026-12-22T11:00:00"),
+        ];
+        assert_eq!(
+            slots(&events, 30, false),
+            pairs(&[("09:00", "10:00"), ("11:00", "17:00")])
+        );
     }
 
     #[test]

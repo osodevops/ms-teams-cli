@@ -704,8 +704,8 @@ the permission, a hint names it and says how to get it.
   `tentative`, `free`, `oof`, `workingElsewhere`) can be repeated.
 - `free` lists the gaps of at least `--duration` minutes; `busy` lists the merged busy intervals
   with the events behind each. An event blocks when you organize it or have accepted or
-  tentatively accepted it, and it is not cancelled and not shown as free. Events you declined or
-  have not answered do not block. `--ignore-tentative` lets events you tentatively accepted, or
+  tentatively accepted it, and it is not cancelled and not shown as free or working elsewhere.
+  Events you declined or have not answered do not block. `--ignore-tentative` lets events you tentatively accepted, or
   that show as tentative, not block. Both read every event in the range whatever `--page-size`
   is, and neither applies working hours: pass the hours you mean as `--from` and `--to`.
 - JSON events keep `id`, `subject`, `start`, `end`, `isAllDay`, `showAs`,

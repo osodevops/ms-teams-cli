@@ -71,7 +71,7 @@ teams calendar busy --from 2026-01-05T09:00 --to 2026-01-05T17:30 --tz Europe/Lo
 - `list` returns Graph events: `start.dateTime` and `end.dateTime` are wall-clock times in `--tz`, with no offset. An all-day event ends at the midnight after its last day. In the hour that repeats when the clocks go back, use `--tz UTC` to tell the two passes apart. `free` and `busy` return RFC 3339 times with the offset.
 - `--response` (`accepted`, `tentative`, `organizer`, `declined`, `none`) and `--show-as` (`busy`, `tentative`, `free`, `oof`, `workingElsewhere`) repeat. `list` always returns every match in the range.
 - `free` gives gaps of at least `--duration` minutes as `data[].start`, `end`, `durationMinutes`. It counts the whole range, nights included: pass the working hours as `--from` and `--to`, one day at a time.
-- Accepted, organized and tentatively accepted events block unless shown as free or cancelled. Unanswered and declined invitations do not block: check `calendar list --response none` before promising a slot. `--ignore-tentative` treats tentative events as free time.
+- Accepted, organized and tentatively accepted events block unless cancelled or shown as free or working elsewhere. Unanswered and declined invitations do not block: check `calendar list --response none` before promising a slot. `--ignore-tentative` treats tentative events as free time.
 - Calendar subjects, attendees and `bodyPreview` are private: quote only what the task needs.
 
 ## Activity notifications

@@ -137,9 +137,9 @@ pub enum CalendarCommand {
     /// List the gaps of at least --duration minutes between the events that block your time
     ///
     /// An event blocks when you organize it or have accepted or tentatively accepted it, and it
-    /// is not cancelled and not shown as free. Events you declined or have not answered do not
-    /// block. All-day events block only when not shown as free. Every event in the range is
-    /// read, whatever --page-size is. The whole range counts: working hours are not applied, so
+    /// is not cancelled and not shown as free or working elsewhere. Events you declined or have
+    /// not answered do not block. All-day events follow the same rule. Every event in the range
+    /// is read, whatever --page-size is. The whole range counts: working hours are not applied, so
     /// give --from and --to for the hours you mean.
     Free {
         #[command(flatten)]
