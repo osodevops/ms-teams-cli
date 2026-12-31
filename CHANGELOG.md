@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.15.0 - 2026-12-31
+
 ### Added
 
 - `teams calendar list`, `get`, `free` and `busy` read your default calendar. `list` prints every event in a range, with each occurrence of a recurring meeting; `get` prints one event with its attendees; `free` prints the gaps of at least `--duration` minutes; and `busy` prints the merged busy intervals. Events shown as free or working elsewhere do not block, as in Graph's own availability view. They need the delegated permission `Calendars.Read`, which is not in the default login scopes: a 403 without it exits 4 with a hint that names it. Times without an offset are read in the `--tz` zone, which defaults to the system's.
